@@ -1,5 +1,9 @@
 # SightBlocker: where we are
 
+> **Update (v1.0): the app is finished and running on the Galaxy A16.** Everything below is the
+> development log from before the phone test, kept for its decisions and gotchas. For the current
+> description, read README.md and TECHNICAL_EXPLANATION.md.
+
 Read this first in a new session, then README.md (architecture) and TESTING.md (how to test).
 Last updated after the emulator work; the Galaxy A16 has NOT been tested yet.
 

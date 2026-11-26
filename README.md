@@ -1,99 +1,82 @@
 # SightBlocker
 
-A self-control app that blocks YouTube in Chrome and resists being disabled or uninstalled.
-It runs as the phone's **Device Owner** and pushes enterprise policy to Chrome.
+**An Android app that blocks YouTube on your own phone, and makes it really hard to turn the block off on impulse.**
 
-## Status
+Most blocking apps fail the same way: when the craving hits, you open Settings and switch them off in
+ten seconds. SightBlocker is built so that this doesn't work. You can't uninstall it, force-stop it,
+change the clock or disable it from Settings while the block is on. The only way out is the slow path the
+app gives you, and that path is designed to give you 20 minutes to change your mind.
 
-Working on the emulator: one-page UI (status, block, unblock), 20 minute unlock wait with a typed
-phrase at both ends, and a date/time lock. **Not yet tried on the Galaxy A16 / Knox.**
+> Status: **finished (v1.0)**. In daily use on a Samsung Galaxy A16 (Android 16).
 
-How unblocking works: type the phrase, wait 20 minutes, then type the phrase again within 5 minutes.
-If the 5 minutes pass, the request expires and you start over. The phrase is not a secret, it is only friction. It lives in `engine/UnlockPhrase.kt`.
+## What it does
 
-## Architecture
+- **Blocks the YouTube website in Chrome.** Chrome shows "youtube.com is blocked". Incognito mode is
+  disabled too, so it can't be used as a way round. (A few other sites are blocked as well; the list is in
+  `app/src/main/java/com/example/sightblocker/admin/ChromePolicy.kt`.)
+- **Blocks the YouTube app.** The icon turns grey and the app won't open. YouTube Music is left alone on purpose.
+- **Protects itself.** While blocked, the app can't be uninstalled, force-stopped or have its data cleared,
+  and the date, time and time zone can't be changed.
 
-| Class | Responsibility |
-|---|---|
-| `engine/BlockingEngine` | All the rules (states, the wait, phrase checks). Knows nothing about Android. Unit tested. |
-| `engine/Enforcer` | Interface for "how blocking is actually done". |
-| `engine/BlockStore` | Remembers two values: locked, and when an unblock was requested (SharedPreferences). |
-| `engine/UnlockPhrase` | The phrase and the matching rule. |
-| `admin/DeviceOwnerEnforcer` | The Enforcer used today: Chrome policy, YouTube app suspension, tamper and clock locks. |
-| `admin/PolicyController` | Only class that talks to `DevicePolicyManager`. |
-| `admin/ChromePolicy`, `admin/BlockedApps` | Pure data: blocked sites and blocked app packages. |
-| `admin/SightBlockerAdminReceiver` | Device Owner entry point. |
-| `MainActivity` | The one page. Only shows state and forwards taps to the engine. |
+## How you use it
 
-A different mechanism later (e.g. a DNS filter) would be another `Enforcer`; the rules do not change.
+The app is one screen with three cards:
 
-Storage note: SharedPreferences is used instead of DataStore to avoid an extra dependency for two values.
+1. **Status**: a big green **UNBLOCKED** or red **BLOCKED**.
+2. **Block**: one tap and the block is on, straight away. Blocking is always easy.
+3. **Unblock**: this is where the friction is:
+   1. Type a long phrase by hand (paste and autocomplete are refused).
+   2. **Wait 20 minutes.** The app shows a countdown.
+   3. Type the phrase again **within 5 minutes**. If you miss that window, the request expires and you
+      start over.
 
-## Clock lock
+You can cancel an unblock request at any time. The phrase isn't a secret. It's just there to slow you
+down, and to make you think before you unblock.
 
-The wait uses the phone's clock, so while blocked the app turns on automatic time and forbids changing
-date, time and time zone (`DISALLOW_CONFIG_DATE_TIME`). If the clock is somehow moved backwards, no time
-is gained. Moving it forwards would skip the wait, which is why it is locked.
+While the app is unblocked, a fourth card (**Device Owner**) lets you remove the app's special powers
+so it can be uninstalled like any normal app.
 
-## Why Device Owner, and not an Accessibility Service
+## How it can be so hard to remove
 
-An Accessibility Service, or a plain Device Admin, can be switched off or removed in a few taps in Settings.
-A Device Owner can block uninstall, force-stop and clear-data, and can push policy straight into Chrome.
-Chrome's `URLBlocklist` policy is enforced inside Chrome, so we do not scrape the URL bar.
+SightBlocker runs as the phone's **Device Owner**. This is the same mechanism companies use to manage
+work phones. A Device Owner app can:
 
-## Installing and provisioning (emulator or phone)
+- block its own uninstall, force-stop and clear-data,
+- push enterprise policies straight into Chrome (a website blocklist that Chrome itself enforces),
+- suspend other apps,
+- lock system settings like the date and time.
 
-Device Owner can only be set by adb, on a device with **no accounts** (remove Google and Samsung accounts first).
+Device Owner can only be granted once, from a computer, with a USB cable (`adb`). The phone also has to
+have no accounts on it at that moment. After that, the phone itself can't take it away.
 
-1. Build and install: `./gradlew installDebug`
-2. Provision:
-   ```
-   adb shell dpm set-device-owner com.example.sightblocker/.admin.SightBlockerAdminReceiver
-   ```
-3. Open the app. The screen should say `Device owner: true`.
+## Honest limits
 
-**Emulator note (API 37 Play image):** the command above fails with "already some accounts" even when
-`dumpsys account` lists none. Temporarily mark setup as incomplete, provision, then restore:
+- Only **Chrome** is covered. Samsung Internet, other browsers, and web views inside other apps are not.
+- A **factory reset** (from recovery mode) always removes it. No app can prevent that.
+- It's meant to stop impulses, not someone who's determined and has a laptop and an afternoon.
+
+## Getting started (developers)
+
+Requirements: Android Studio, Android SDK 37, JDK 21+, a phone or emulator running **Android 14 or newer**.
+
 ```
-adb shell settings put global device_provisioned 0
-adb shell settings put secure user_setup_complete 0
+./gradlew testDebugUnitTest      # 21 unit tests for the blocking rules
+./gradlew installDebug           # install the debug build
 adb shell dpm set-device-owner com.example.sightblocker/.admin.SightBlockerAdminReceiver
-adb shell settings put global device_provisioned 1
-adb shell settings put secure user_setup_complete 1
 ```
-On a real phone, remove accounts instead and try the plain command first.
 
-## Getting out (development)
+Remove all accounts from the device before the `dpm` command. Then open the app; it should say UNBLOCKED
+with the Block button enabled.
 
-All **debug** builds are marked `testOnly` (see `app/src/debug/AndroidManifest.xml`). Two ways out, in order of preference:
+- **Debug builds** use 30-second / 60-second timers instead of 20 / 5 minutes, and can be removed from a
+  computer (`scripts\reset-owner.ps1`).
+- **Release builds** use the real timers and can **only** be undone by the app itself or a factory reset.
+  Never install one on a phone before the debug build has worked there.
 
-1. **The in-app "Device Owner" card** (shown only while unblocked; Release, then Yes). Undoes everything cleanly: Chrome policy,
-   YouTube suspension, clock lock, tamper protection, then gives up ownership. Works even while BLOCKED.
-2. **From the computer**, if the app will not open: `scripts\reset-owner.ps1`
-   (`adb shell dpm remove-active-admin ...`). Verified on the emulator. Limit: if YouTube was suspended it stays
-   suspended afterwards. Recover by provisioning again and using button 1.
+## More documentation
 
-A **release** build is not testOnly and cannot be removed with adb. The only way out is the app itself or a
-factory reset. Do not install a release build on your phone until the debug build has worked there.
-
-Note: ownership must be provisioned *with the testOnly build installed*. Installing a testOnly update over an
-existing non-testOnly owner does not make it removable.
-
-## Testing
-
-1. Tap **Block YouTube in Chrome**. The status line should list `URLBlocklist` and `IncognitoModeAvailability`.
-2. In Chrome open `chrome://policy`. Both policies should appear with source "Platform".
-3. Browse to `m.youtube.com`. Expected: "m.youtube.com is blocked".
-4. Tap **Unblock**. YouTube loads again.
-5. Tap **Enable tamper protection**, then `adb shell pm uninstall com.example.sightblocker`.
-   Expected: `DELETE_FAILED_DEVICE_POLICY_MANAGER`.
-
-Logcat: `adb logcat -s SightBlocker`
-
-## Permissions and platform restrictions
-
-- No runtime permissions are requested. Device Owner status is granted via adb, not a permission dialog.
-- `<queries>` for `com.android.chrome` is declared so the app can check that Chrome is installed.
-- Policy only affects Chrome. Samsung Internet, other browsers and WebViews inside apps are not covered yet.
-- adb itself can bypass some restrictions (e.g. `am force-stop` from the shell works).
-- A hardware recovery-mode factory reset cannot be blocked by any app.
+| File | For |
+|---|---|
+| [`TECHNICAL_EXPLANATION.md`](TECHNICAL_EXPLANATION.md) | Full technical description: architecture, every class, APIs, build, decisions. Written so it can be pasted to an AI assistant. |
+| [`TESTING.md`](TESTING.md) | Step-by-step test checklist (emulator and real phone). |
+| [`STATUS.md`](STATUS.md) | Development log: decisions made and gotchas learned along the way. |
