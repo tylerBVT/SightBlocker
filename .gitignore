@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Private extra blocked sites (see app/build.gradle.kts)
+/private-sites.txt

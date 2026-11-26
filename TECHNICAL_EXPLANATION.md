@@ -179,8 +179,12 @@ deliberately not used, to avoid a dependency for two values. `android:allowBacku
 configuration**, which Chrome treats as enterprise policy (visible at `chrome://policy`, source
 "Platform"). The bundle is:
 
-- `URLBlocklist` (String[]): `youtube.com`, `youtu.be`, `youtube-nocookie.com`.
-  A domain entry also covers its subdomains (e.g. `m.youtube.com`).
+- `URLBlocklist` (String[]): `youtube.com`, `youtu.be`, `youtube-nocookie.com`, plus any extra
+  domains from the optional **gitignored** file `private-sites.txt` at the project root (one domain per
+  line, `#` comments). `app/build.gradle.kts` reads it at build time into `BuildConfig.PRIVATE_SITES`
+  (`buildFeatures.buildConfig = true`); a missing file means no extra sites. These extra sites are kept
+  out of the public repo on purpose and are never shown in the UI. A domain entry also covers its
+  subdomains (e.g. `m.youtube.com`).
 - `IncognitoModeAvailability` = `1` (Incognito disabled).
 
 Unblocking sends an empty `Bundle`, which removes all of the restrictions. Chrome enforces the policy

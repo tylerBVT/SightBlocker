@@ -10,6 +10,13 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Optional extra sites to block, kept OUT of the repo: <project root>/private-sites.txt (gitignored),
+// one domain per line, '#' for comments. Missing file = no extra sites.
+val privateSites: List<String> = rootProject.file("private-sites.txt").let { f ->
+    if (!f.exists()) emptyList()
+    else f.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+}
+
 android {
     namespace = "com.example.sightblocker"
     compileSdk {
@@ -24,6 +31,15 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField(
+            "String[]", "PRIVATE_SITES",
+            privateSites.joinToString(prefix = "{", postfix = "}") { "\"$it\"" },
+        )
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
